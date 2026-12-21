@@ -1,81 +1,268 @@
-# AtlasRH V2
+# AtlasRH: JWT Security and Jenkins Automation
 
-AtlasRH is a Spring Boot REST API for HR data, including departments, employees, contracts, leave types, and leave requests.
+AtlasRH is a Spring Boot REST API for human resources management. This repository is the starting point for the Sprint 3 / Brief 4 project: secure the API by role with JWT, and automate builds, tests, code analysis, Docker image creation, and publishing with Jenkins and SonarQube.
 
-## Stack
+> **Sprint status:** verify the implementation before relying on this README as evidence of completion. The JWT/Docker/Jenkins files described below are sprint deliverables and may not all be present in the current checkout.
 
-- Java 17 and Spring Boot 4.1.1
-- Maven, JUnit 5, Mockito, Spring MVC Test, and Spring Data JPA Test
-- H2 for isolated tests; PostgreSQL for application profiles
-- JaCoCo and SonarQube Scanner for Maven
+## Sprint brief
+
+- **Duration:** 1 week (December 21–25, 2026)
+- **Working mode:** team of 4
+- **Deliverable:** secured project, working Jenkins pipeline, and presentation (Friday, December 25, 2026)
+
+AtlasRH has already been tested and analyzed. Before pre-production, the technical management team requires:
+
+1. API access protection according to user role.
+2. Automatic code checks after every change.
+
+The Java development team adds JWT authentication with three roles (`HR`, `MANAGER`, and `EMPLOYEE`) and configures a Jenkins pipeline that, on every push, compiles, tests, analyzes code quality with SonarQube, and builds the Docker image.
+
+## Technical stack
+
+- Java 17
+- Maven
+- Spring Boot / Spring MVC
+- Spring Security
+- JWT
+- Liquibase
+- PostgreSQL
+- JUnit 5, Mockito, Spring MVC Test, and Spring Data JPA Test
+- H2 for isolated tests
+- JaCoCo
+- Docker and Docker Compose
+- Jenkins
+- SonarQube
+
+## Current project
+
+The repository currently contains the AtlasRH REST API and its test suite. Related domains include departments, employees, contracts, leave types, leave requests, leave balances, and length-of-service calculations.
 
 ## Test strategy
 
 - Service unit tests mock repositories and collaborators.
 - Controller tests use `@WebMvcTest` and `MockMvc`.
-- Repository tests use `@DataJpaTest` to verify filtering, pagination, and sorting.
+- Repository tests use `@DataJpaTest`.
 - End-to-end tests use `@SpringBootTest` and MockMvc across the web, service, repository, and database layers.
 
-Tests use the `test` profile and its dedicated in-memory H2 database (`jdbc:h2:mem:atlasrh-test`). The test profile creates and drops its schema; tests never connect to a development or deployment database.
+Tests use the `test` profile and an isolated in-memory H2 database (`jdbc:h2:mem:atlasrh-test`). Tests never connect to a development or deployment database.
 
-Run tests:
+Run the tests:
 
 ```bash
 ./mvnw test
 ```
 
-Run the employee service tests only:
+Run one test class:
 
 ```bash
 ./mvnw test -Dtest=EmployeeServiceTest
 ```
 
-Generate coverage:
+Run all build and verification stages:
 
 ```bash
 ./mvnw clean verify
 ```
 
-JaCoCo reports are generated at `target/site/jacoco/index.html` (HTML) and `target/site/jacoco/jacoco.xml` (XML).
+JaCoCo reports are generated under `target/site/jacoco/`, including `target/site/jacoco/index.html` and `target/site/jacoco/jacoco.xml`.
 
-## SonarQube
+## Part 1: JWT security
 
-Start a local SonarQube server, configure the `AtlasRH` project, and provide its token through `SONAR_TOKEN`:
+### 1. Login
+
+A login endpoint accepts an employee's email address and password and returns a JWT:
+
+- The employee record stores its `HR`, `MANAGER`, or `EMPLOYEE` role and password.
+- Passwords are hashed with BCrypt and must never be stored or logged in plain text.
+- Passwords must not appear in plain text in the database or Liquibase changesets.
+- The JWT has a limited validity period.
+- The JWT signing secret comes from an environment variable and must be at least 32 characters.
+- No secret may be committed to the repository.
+
+### 2. Role-based API protection
+
+| Role | Permitted access |
+|---|---|
+| `HR` | Departments, employees, and contracts (US1 to US3) |
+| `MANAGER` | View and decide leave requests from their team (US4) |
+| `EMPLOYEE` | Their own leave requests, leave balance, and seniority (US5 and US6) |
+
+Security rules:
+
+- No valid token: `401 Unauthorized`.
+- Valid token with an incorrect role: `403 Forbidden`.
+- A manager can view or decide only requests from their team; otherwise return `403`.
+- An employee can access only their own requests; otherwise return `403`.
+- User identity comes from the JWT, never from a request body. In particular, only the employee can cancel their own request.
+- `401` and `403` responses must keep the API's existing JSON error format.
+- Liquibase creates one demo account for each role with a hashed password.
+- Swagger/OpenAPI provides a JWT `Authorize` action.
+- Security tests cover `401`, `403`, and authorized access. Code coverage must remain above 80%.
+
+An ownership or team check must be implemented on the server and must not rely on a client-supplied employee ID.
+
+## Part 2: Docker
+
+The application deliverable includes:
+
+- A `Dockerfile`.
+- A `.dockerignore`.
+- A `docker-compose.yml` that starts the application and PostgreSQL with one command.
+- An `.env.example` with variable names and safe/example values.
+- Secrets passed through environment variables.
+- A real `.env` file that is never committed.
+
+Example expected environment variables:
+
+| Variable | Purpose |
+|---|---|
+| `JWT_SECRET` | JWT signing secret, at least 32 characters |
+| `JWT_EXPIRATION_MS` | JWT validity period in milliseconds |
+| `POSTGRES_DB` | PostgreSQL database name |
+| `POSTGRES_USER` | PostgreSQL application user |
+| `POSTGRES_PASSWORD` | PostgreSQL application password |
+| `SPRING_DATASOURCE_URL` | Application JDBC URL |
+| `SPRING_DATASOURCE_USERNAME` | Application database username |
+| `SPRING_DATASOURCE_PASSWORD` | Application database password |
+
+Copy `.env.example` to `.env`, replace example values locally, and never commit `.env`:
 
 ```bash
-./mvnw clean verify sonar:sonar \
+cp .env.example .env
+docker compose up --build
+```
+
+Stop and remove the containers:
+
+```bash
+docker compose down
+```
+
+The compose command should run only after the required Dockerfile and compose configuration have been added to the repository.
+
+## Part 3: SonarQube
+
+Run SonarQube in Docker with its own database. Analyze the project using the JaCoCo coverage report:
+
+```bash
+./mvnw clean verify
+```
+
+Then run the scanner against the SonarQube server with credentials supplied through the environment, for example:
+
+```bash
+SONAR_TOKEN=... ./mvnw sonar:sonar \
   -Dsonar.host.url=http://localhost:9000 \
   -Dsonar.projectKey=AtlasRH \
   -Dsonar.token=$SONAR_TOKEN \
   -Dsonar.qualitygate.wait=true
 ```
 
-This command waits for the configured Quality Gate and fails if it does not pass. Sonar findings and Quality Gate status must be recorded from a completed analysis against the target SonarQube instance, not inferred from local test results.
+The Maven/CI scanner configuration must point to `target/site/jacoco/jacoco.xml`. The Quality Gate must pass; a red gate must fail the pipeline.
 
-## Covered business rules
+SonarQube and Jenkins credentials must remain outside source control.
 
-The tests exercise employee number/email uniqueness, self-manager rejection, active-contract constraints, leave working-day and balance calculations, leave approval/rejection/cancellation, HTTP validation and response statuses, employee filtering and pagination/sorting, and two full-stack scenarios.
+## Part 4: Jenkins pipeline
 
-Fixes made alongside the tests include enforcing employee uniqueness and manager rules, selecting active contracts correctly, validating leave request references, implementing employee/leave-request search paths, preventing cancellation of decided requests, correcting DTO mapping by binding Lombok and MapStruct annotation processing, using validated request DTOs instead of binding JPA entities, preserving leave ownership/decision fields on update, and using value-based `DayOfWeek` comparisons.
+Jenkins runs in Docker and the pipeline is defined in a root `Jenkinsfile`.
 
-| Measure | Before | After |
-|---|---:|---:|
-| Automated tests | 10, with 1 failing | 64 passing, 0 skipped |
-| JaCoCo line coverage | Not configured | 92.6% (80% minimum enforced) |
-| JaCoCo instruction coverage | Not configured | 90.2% |
-| JaCoCo branch coverage | Not configured | 69.1% |
-| SonarQube findings / Quality Gate | Initial scan: 4 bugs, 6 vulnerabilities | 0 bugs, 0 vulnerabilities, 0 code smells, 0 security hotspots; Quality Gate passed |
+| Stage | Required behavior |
+|---|---|
+| 1. Build and tests | Run `mvn clean verify`; a failing test stops the pipeline |
+| 2. Coverage | Retain and publish the JaCoCo report in Jenkins |
+| 3. SonarQube analysis | Send source code and coverage to SonarQube |
+| 4. Quality Gate | Stop the pipeline if the Quality Gate fails |
+| 5. Docker image | Build the application image |
+| 6. Publish | Push `latest` and the commit ID tags to Docker Hub only on `main` |
 
-Refresh coverage results using `./mvnw clean verify`. The detailed results/fixes are in the [testing and quality report](./TESTING-QUALITY-REPORT.md), and the [presentation outline](./PRESENTATION-OUTLINE.md) provides the 15-minute demo flow. The [Jira planning draft](./JIRA-PLAN.md) is not posted to a Jira board.
+Pipeline requirements:
 
-Before applying the model changes to an existing database, check for duplicate employee emails and plan the migration of enum columns and the employee-contract/manager relationships. Tests create a fresh H2 schema and do not migrate or modify any application database.
+- Trigger on every push through polling or a webhook.
+- Store the SonarQube token and Docker Hub access credentials in Jenkins Credentials.
+- Never store the SonarQube token or Docker Hub access credential in the repository or Jenkinsfile.
+- Docker Hub authentication uses a Docker Hub access token, not the account password.
+- Publish only from `main`; tag both `latest` and the commit ID.
 
-## Leave balance and length-of-service API
+A Jenkins Docker setup and `Jenkinsfile` must be reviewed and committed as part of this sprint. Jenkins pipeline syntax and behavior should be validated against the team's Jenkins instance.
 
-```http
-GET /api/leaverequest/employee/{employeeId}/balance
-GET /api/leaverequest/employee/{employeeId}/length-of-service
-```
+## Teamwork
 
-The balance response reports each leave type's annual allowance, approved working days used in the current calendar year, and remaining balance. The service-length response reports completed years and remaining months since the employee's hire date.
-# AtlasRH-JWT
+- Divide work among 4 team members in Jira: tickets, acceptance criteria, and tasks.
+- Update the Jira board every day.
+- Create one branch per feature, for example:
+  - `feature/jwt-security`
+  - `feature/docker`
+  - `feature/sonarqube`
+  - `feature/jenkins`
+- Merge features through a pull request reviewed by another team member.
+- Every team member must be able to explain the complete project.
+- Every team member must have commits and Jira tickets.
+
+## How JWT and the pipeline work
+
+### Authentication flow
+
+1. The client submits employee credentials to the login endpoint.
+2. Spring Security authenticates the BCrypt-hashed password.
+3. AtlasRH issues a short-lived JWT containing the employee identity and role.
+4. The client sends the token in `Authorization: Bearer <token>`.
+5. Protected endpoints validate the token and authorize the role and resource ownership.
+6. `401` and `403` responses use the existing API error format.
+
+### CI/CD flow
+
+1. A push triggers Jenkins.
+2. Jenkins checks out the commit and runs Maven build and tests.
+3. JaCoCo coverage is generated and retained.
+4. Jenkins sends source and coverage to SonarQube.
+5. The SonarQube Quality Gate determines whether the pipeline continues.
+6. Jenkins builds the Docker application image.
+7. For `main`, Jenkins publishes `latest` and commit-ID tags to Docker Hub using Jenkins Credentials.
+
+## Bonus
+
+- Trigger Jenkins using a GitHub webhook instead of regular polling.
+- Add a refresh token.
+- Display the SonarQube quality badge in this README.
+
+## Deliverables
+
+- GitHub repository containing the secured project, `Jenkinsfile`, and `docker-compose.yml`.
+- Screenshot of a successful Jenkins pipeline.
+- Screenshot of the SonarQube dashboard showing the passed Quality Gate and coverage.
+- Postman collection covering login, `401`, `403`, and authorized access.
+- This README with run instructions, environment variables, and explanations of JWT and the pipeline.
+- Jira board.
+
+## Environment and secrets
+
+Never commit passwords, JWT secrets, SonarQube tokens, Docker Hub credentials, or real `.env` files.
+
+Recommended local setup:
+
+1. Copy `.env.example` to `.env` after `.env.example` exists.
+2. Generate a JWT secret with at least 32 characters and keep it local.
+3. Configure application profiles and datasource variables for the intended environment.
+4. Configure SonarQube and Docker Hub credentials only in Jenkins Credentials or local environment variables.
+5. Review Git status and secret scanning before commits.
+
+## Success criteria
+
+- Each role can access only permitted features.
+- `401` and `403` responses are correct and preserve the API JSON format.
+- No plain-text passwords or secrets exist in the repository.
+- A push triggers the Jenkins pipeline without manual intervention.
+- The SonarQube Quality Gate passes.
+- Code coverage is above 80%.
+- Every team member has commits and Jira tickets.
+
+## Evaluation
+
+- **10 minutes:** demonstration — log in, show role-based denied access, then push a change and trigger Jenkins through the SonarQube dashboard.
+- **10 minutes:** explanation — security configuration, `Jenkinsfile`, and `docker-compose`.
+- **15 minutes:** questions and answers.
+- **10 minutes:** practical scenario.
+
+## API documentation
+
+When Swagger is running, open `/swagger-ui/index.html`. It must provide an `Authorize` button that accepts the JWT bearer token.

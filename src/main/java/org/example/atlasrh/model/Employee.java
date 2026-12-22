@@ -33,6 +33,10 @@ public class Employee {
     private String email;
 
     @NotBlank
+    @Column(nullable = false, unique = true)
+    private String password;
+
+    @NotBlank
     @Column(name = "\"jobTitle\"" , nullable = false)
     private String jobTitle;
 
@@ -72,6 +76,14 @@ public class Employee {
         this.jobTitle = jobTitle;
         this.hireDate = hireDate;
         this.role = role;
+    }
+
+    public String getPassword() {
+        return password;
+    }
+
+    public void setPassword(String password) {
+        this.password = password;
     }
 
     public long getMatricule() {

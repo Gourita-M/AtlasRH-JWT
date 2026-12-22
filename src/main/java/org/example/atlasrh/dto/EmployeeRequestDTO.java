@@ -12,6 +12,7 @@ public record EmployeeRequestDTO(
         @NotBlank String firstName,
         @NotBlank String lastName,
         @NotBlank @Email String email,
+        @NotBlank String password,
         @NotBlank String jobTitle,
         @NotNull LocalDate hireDate,
         @NotNull RoleType role,

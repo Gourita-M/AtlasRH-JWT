@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface EmployeeRepository extends JpaRepository<Employee, Long> {
@@ -17,6 +18,8 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     boolean existsByEmailAndMatriculeNot(String email, long matricule);
 
     boolean existsByDepartment_Id(Long departmentId);
+
+    Optional<Employee> findByEmail(String email);
 
     List<Employee> findAllByManager_Matricule(long managerMatricule);
 

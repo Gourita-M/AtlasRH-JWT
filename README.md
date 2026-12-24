@@ -266,3 +266,39 @@ Recommended local setup:
 ## API documentation
 
 When Swagger is running, open `/swagger-ui/index.html`. It must provide an `Authorize` button that accepts the JWT bearer token.
+
+## Sprint 3 implementation status
+
+### Starting and Docker
+
+Copy `.env.example` to `.env`, replace placeholder values locally, and run:
+
+```bash
+docker compose up --build
+```
+
+The real `.env` is ignored and must not be committed. Compose starts PostgreSQL, the application, and SonarQube (with a dedicated PostgreSQL database).
+
+Required variables:
+
+- `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`
+- `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`
+- `JWT_SECRET` (at least 32 characters)
+- `JWT_EXPIRATION_MS`
+- `REFRESH_TOKEN_EXPIRATION_MS`
+
+### Authentication
+
+`POST /api/auth/login` accepts employee email/password and returns an access token and opaque refresh token. Send the access token as `Authorization: Bearer <token>`. `POST /api/auth/refresh` rotates a refresh token: the stored old token is revoked and a new token pair is issued. `POST /api/auth/logout` revokes the supplied refresh token.
+
+Refresh tokens are random opaque values; only SHA-256 hashes are stored in PostgreSQL in `refresh_tokens`. Raw refresh tokens are not logged or returned in database entities. Access/refresh lifetimes are environment-configurable.
+
+Demo credentials are documented only for local demonstration: `hr@atlasrh.local`, `manager@atlasrh.local`, and `employee@atlasrh.local`; passwords are not reproduced in Liquibase (only BCrypt hashes are stored). Local demo passwords should be obtained from the team or changed after deployment. HR/legacy RH_MANAGER roles manage HR resources, MANAGERs manage their teams, and EMPLOYEEs access their own resources subject to server-side ownership checks.
+
+### CI/CD
+
+The root `Jenkinsfile` checks out, runs `mvn clean verify`, publishes JaCoCo, analyzes SonarQube, waits for the Quality Gate, builds Docker, and publishes `latest` plus commit-ID tags only for `main`. Configure Jenkins credential IDs `sonarqube-token` (secret text) and `dockerhub` (username/password or access token). Do not put credentials in source control.
+
+### Verification status
+
+The Maven/JaCoCo gate is intentionally not weakened. At the time of the current implementation pass, `mvn clean verify` failed the 80% line-coverage gate (reported 10%). Additional controller, security, refresh persistence, and ownership tests are required to reach it. Docker Compose configuration was validated with `.env.example`; a live PostgreSQL/application/Sonar startup was not available in this session.

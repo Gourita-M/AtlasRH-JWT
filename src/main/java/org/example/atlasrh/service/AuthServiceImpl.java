@@ -2,6 +2,8 @@ package org.example.atlasrh.service;
 
 import lombok.RequiredArgsConstructor;
 import org.example.atlasrh.dto.AuthResponseDTO;
+import org.example.atlasrh.model.Employee;
+import org.example.atlasrh.repository.EmployeeRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -19,52 +21,38 @@ public class AuthServiceImpl implements AuthService{
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
+    private final EmployeeRepository employeeRepository;
+    private final RefreshTokenService refreshTokenService;
 
     @Override
     public AuthResponseDTO createTokens(UserDetails userDetails) {
-        return new AuthResponseDTO(
-                jwtService.generateAccessToken(userDetails),
-                jwtService.generateRefreshToken(userDetails)
-        );
+        Employee employee = employeeRepository.findByEmail(userDetails.getUsername())
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+        return refreshTokenService.createTokenPair(employee);
     }
 
     @Override
     public AuthResponseDTO refresh(String refreshToken) {
-        try {
-            String username = jwtService.extractUsername(refreshToken);
-            UserDetails userDetails =
-                    userDetailsService.loadUserByUsername(username);
-
-            if (!jwtService.isRefreshTokenValid(refreshToken, userDetails)) {
-                throw invalidRefreshToken();
-            }
-
-            return createTokens(userDetails);
-        } catch (JwtException | IllegalArgumentException | UsernameNotFoundException ex) {
-            throw invalidRefreshToken();
-        }
+        return refreshTokenService.rotate(refreshToken);
     }
 
     @Override
     public void logout(String accessToken, String refreshToken) {
         try {
             String accessUsername = jwtService.extractUsername(accessToken);
-            String refreshUsername = jwtService.extractUsername(refreshToken);
-
-            if (!accessUsername.equals(refreshUsername)) {
-                throw invalidRefreshToken();
-            }
-
             UserDetails userDetails =
                     userDetailsService.loadUserByUsername(accessUsername);
 
-            if (!jwtService.isTokenValid(accessToken, userDetails)
-                    || !jwtService.isRefreshTokenValid(refreshToken, userDetails)) {
+            if (!jwtService.isTokenValid(accessToken, userDetails)) {
                 throw invalidRefreshToken();
             }
 
-            jwtService.revoke(accessToken);
-            jwtService.revoke(refreshToken);
+            org.example.atlasrh.model.RefreshToken stored =
+                    refreshTokenService.validate(refreshToken);
+            if (!stored.getEmployee().getEmail().equals(accessUsername)) {
+                throw invalidRefreshToken();
+            }
+            refreshTokenService.revoke(refreshToken);
         } catch (JwtException | IllegalArgumentException | UsernameNotFoundException ex) {
             throw invalidRefreshToken();
         }

@@ -1,0 +1,81 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-demo-accounts
+      author: atlasrh
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: employee
+      changes:
+        - insert:
+            tableName: employee
+            columns:
+              - column:
+                  name: '"firstName"'
+                  value: Demo
+              - column:
+                  name: '"lastName"'
+                  value: HR
+              - column:
+                  name: email
+                  value: hr@atlasrh.local
+              - column:
+                  name: password
+                  value: $2b$10$J.nC3zUDsR1wu1jX3aYIjesuSlgYNm6fNHmqHxzPOzXeYEYm.ub4W
+              - column:
+                  name: '"jobTitle"'
+                  value: HR Demo
+              - column:
+                  name: '"hireDate"'
+                  valueDate: 2026-01-01
+              - column:
+                  name: role
+                  value: HR
+        - insert:
+            tableName: employee
+            columns:
+              - column:
+                  name: '"firstName"'
+                  value: Demo
+              - column:
+                  name: '"lastName"'
+                  value: Manager
+              - column:
+                  name: email
+                  value: manager@atlasrh.local
+              - column:
+                  name: password
+                  value: $2b$10$T7tuIin.dxmWUEIo2UIJ8.4Ll.1HkxiDm5GMGPpaLMzQddS66Z0BK
+              - column:
+                  name: '"jobTitle"'
+                  value: Manager Demo
+              - column:
+                  name: '"hireDate"'
+                  valueDate: 2026-01-01
+              - column:
+                  name: role
+                  value: MANAGER
+        - insert:
+            tableName: employee
+            columns:
+              - column:
+                  name: '"firstName"'
+                  value: Demo
+              - column:
+                  name: '"lastName"'
+                  value: Employee
+              - column:
+                  name: email
+                  value: employee@atlasrh.local
+              - column:
+                  name: password
+                  value: $2b$10$VQu1JcMQB8NIMEVVDc.86eP7brok3Cy.jBJQGTMshiA8sMrGrJaMe
+              - column:
+                  name: '"jobTitle"'
+                  value: Employee Demo
+              - column:
+                  name: '"hireDate"'
+                  valueDate: 2026-01-01
+              - column:
+                  name: role
+                  value: EMPLOYEE

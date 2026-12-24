@@ -4,13 +4,14 @@ package org.example.atlasrh.service;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.JwtException;
-import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -21,30 +22,36 @@ import java.util.Date;
 @Service
 public class JwtService {
 
-    private static final String secretKey = "XeCx/R2UVUYtn8uu/hWhjrlt13A9K1r6QdNHtDTB+Mw=";
     private static final String TOKEN_TYPE_CLAIM = "type";
     private static final String ACCESS_TOKEN_TYPE = "access";
     private static final String REFRESH_TOKEN_TYPE = "refresh";
-    private static final long ACCESS_TOKEN_DURATION_MS = 1000 * 60 * 60;
     private static final long REFRESH_TOKEN_DURATION_MS = 1000 * 60 * 60 * 24 * 7;
+    private final String secretKey;
+    private final long accessTokenDurationMs;
     private final Clock clock;
     private final ConcurrentMap<String, Instant> revokedTokens = new ConcurrentHashMap<>();
 
-    public JwtService() {
-        this(Clock.systemUTC());
+    public JwtService(
+            @Value("${jwt.secret:${JWT_SECRET:}}") String secretKey,
+            @Value("${jwt.access-expiration-ms:${JWT_EXPIRATION_MS:3600000}}") long accessTokenDurationMs) {
+        this(secretKey, accessTokenDurationMs, Clock.systemUTC());
     }
 
-    JwtService(Clock clock) {
+    JwtService(String secretKey, long accessTokenDurationMs, Clock clock) {
+        if (secretKey == null || secretKey.isBlank() || secretKey.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalArgumentException("jwt.secret must be at least 32 characters");
+        }
+        this.secretKey = secretKey;
+        this.accessTokenDurationMs = accessTokenDurationMs;
         this.clock = clock;
     }
 
     private SecretKey getSigningKey() {
-        byte[] keyBytes = Decoders.BASE64.decode(secretKey);
-        return Keys.hmacShaKeyFor(keyBytes);
+        return Keys.hmacShaKeyFor(secretKey.getBytes(StandardCharsets.UTF_8));
     }
 
     public String generateAccessToken(UserDetails userDetails) {
-        return generateToken(userDetails, ACCESS_TOKEN_TYPE, ACCESS_TOKEN_DURATION_MS);
+        return generateToken(userDetails, ACCESS_TOKEN_TYPE, accessTokenDurationMs);
     }
 
     public String generateRefreshToken(UserDetails userDetails) {

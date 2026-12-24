@@ -2,6 +2,7 @@ package org.example.atlasrh.service;
 
 import org.example.atlasrh.model.Employee;
 import org.example.atlasrh.repository.EmployeeRepository;
+import org.example.atlasrh.Enum.RoleType;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -28,10 +29,14 @@ public class CustomUserDetailsService implements UserDetailsService {
                         )
                 );
 
+        String securityRole = user.getRole() == RoleType.RH_MANAGER
+                ? "RH_MANAGER"
+                : user.getRole().name();
+
         return org.springframework.security.core.userdetails.User
                 .withUsername(user.getEmail())
                 .password(user.getPassword())
-                .roles(user.getRole().name())
+                .roles(securityRole)
                 .build();
     }
 }

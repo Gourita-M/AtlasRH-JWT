@@ -65,13 +65,27 @@ public class SecurityConfig {
                                 "/api/department/**",
                                 "/api/employee/**",
                                 "/api/contract/**")
-                        .hasRole("RH_MANAGER")
+                        .hasAnyRole("HR", "RH_MANAGER")
 
                         .requestMatchers(
                                 "/api/leaverequest/**")
-                        .hasRole("MANAGER")
+                        .hasAnyRole("HR", "RH_MANAGER", "MANAGER", "EMPLOYEE")
 
                         .anyRequest().authenticated()
+                )
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint((request, response, exception) -> {
+                            response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED);
+                            response.setContentType("application/json");
+                            response.getWriter().write("{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"Authentication required\",\"path\":\""
+                                    + request.getRequestURI() + "\"}");
+                        })
+                        .accessDeniedHandler((request, response, exception) -> {
+                            response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
+                            response.setContentType("application/json");
+                            response.getWriter().write("{\"status\":403,\"error\":\"Forbidden\",\"message\":\"Insufficient permissions\",\"path\":\""
+                                    + request.getRequestURI() + "\"}");
+                        })
                 )
                 .addFilterBefore(
                         jwtAuthenticationFilter,
